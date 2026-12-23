@@ -2,10 +2,9 @@
 
 Site de services d’aide à la personne avec espaces Professionnel, Entreprise et Administrateur.
 
-**Site en ligne :** https://services-professionn-azgl.bolt.host
+**Site en ligne :** https://services-professionnels.bolt.host/connexion
 
-autre terminer
-https://secure-authenticatio-bb5p.bolt.host/connexion
+
 
 ## Démarrage local
 
