@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { supabase } from './lib/supabase';
 
-export function PasswordRecovery() {
+export const passwordRecoveryOpenEvent = 'services-professionnels:open-password-recovery';
+
+type PasswordRecoveryProps = { showTrigger?: boolean };
+
+export function PasswordRecovery({ showTrigger = true }: PasswordRecoveryProps) {
   const [hasSession, setHasSession] = useState(false);
   const [recovery, setRecovery] = useState(() => window.location.hash.includes('type=recovery'));
   const [open, setOpen] = useState(false);
@@ -23,7 +27,16 @@ export function PasswordRecovery() {
         setOpen(true);
       }
     });
-    return () => listener.subscription.unsubscribe();
+    const openRecovery = () => {
+      setOpen(true);
+      setError('');
+      setNotice('');
+    };
+    window.addEventListener(passwordRecoveryOpenEvent, openRecovery);
+    return () => {
+      listener.subscription.unsubscribe();
+      window.removeEventListener(passwordRecoveryOpenEvent, openRecovery);
+    };
   }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -101,7 +114,7 @@ export function PasswordRecovery() {
   };
 
   return <>
-    {!open && <button type="button" style={buttonStyle} onClick={() => { setOpen(true); setError(''); setNotice(''); }}>
+    {!open && showTrigger && <button type="button" style={buttonStyle} onClick={() => { setOpen(true); setError(''); setNotice(''); }}>
       {hasSession ? 'Changer mon mot de passe' : 'Mot de passe oublié ?'}
     </button>}
     {open && <div role="presentation" onClick={() => { if (!recovery) setOpen(false); }} style={{ position: 'fixed', inset: 0, zIndex: 1001, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(20,30,24,.55)' }}>

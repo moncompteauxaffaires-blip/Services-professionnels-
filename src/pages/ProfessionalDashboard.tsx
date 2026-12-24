@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { RoleGate } from '../components/RoleGate';
 import { supabase } from '../lib/supabase';
+import { Agenda } from './Agenda';
 
 type Listing = { id: string; title: string; description: string; category: string; city: string; price: number | null; status: string };
 type Request = { id: string; message: string; status: string; created_at: string };
+type ClientRequest = { id: string; title: string; details: string; city: string; preferred_date: string | null; status: string; created_at: string };
 
 function ProfessionalContent() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [requests, setRequests] = useState<Request[]>([]);
+  const [clientRequests, setClientRequests] = useState<ClientRequest[]>([]);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Aide à domicile');
   const [city, setCity] = useState('');
@@ -18,16 +21,19 @@ function ProfessionalContent() {
 
   async function load() {
     if (!supabase) return;
-    const [{ data: userData }, listingResult, requestResult] = await Promise.all([
+    const [{ data: userData }, listingResult, requestResult, clientRequestResult] = await Promise.all([
       supabase.auth.getUser(),
       supabase.from('service_listings').select('id,title,description,category,city,price,status').order('created_at', { ascending: false }),
       supabase.from('service_requests').select('id,message,status,created_at').order('created_at', { ascending: false }),
+      supabase.from('client_service_requests').select('id,title,details,city,preferred_date,status,created_at').not('professional_id', 'is', null).order('created_at', { ascending: false }),
     ]);
     if (!userData.user) return;
     setListings((listingResult.data ?? []) as Listing[]);
     setRequests((requestResult.data ?? []) as Request[]);
+    setClientRequests((clientRequestResult.data ?? []) as ClientRequest[]);
     if (listingResult.error) setMessage('Impossible de charger les offres : ' + listingResult.error.message);
     else if (requestResult.error) setMessage('Impossible de charger les demandes : ' + requestResult.error.message);
+    else if (clientRequestResult.error) setMessage('Impossible de charger les demandes clients : ' + clientRequestResult.error.message);
   }
 
   useEffect(() => { void load(); }, []);
@@ -73,7 +79,9 @@ function ProfessionalContent() {
       </form></article>
       <article className="service-card"><h2>Mes offres ({listings.length})</h2>{listings.length ? listings.map(item => <div className="dashboard-item" key={item.id}><strong>{item.title}</strong><p>{item.category} · {item.city} · {item.price == null ? 'Tarif à préciser' : `${item.price} €`}</p><p>{item.description}</p><small>Statut : {item.status}</small><div><button className="button button-quiet" onClick={() => void setListingStatus(item.id, item.status === 'published' ? 'archived' : 'published')}>{item.status === 'published' ? 'Archiver' : 'Publier'}</button><button className="button button-quiet" onClick={() => void setListingStatus(item.id, 'draft')}>Brouillon</button></div></div>) : <p>Aucune offre pour le moment.</p>}</article>
       <article className="service-card"><h2>Demandes reçues ({requests.length})</h2>{requests.length ? requests.map(item => <div className="dashboard-item" key={item.id}><p>{item.message || 'Demande sans message'}</p><small>{new Date(item.created_at).toLocaleDateString('fr-FR')} · {item.status}</small>{item.status === 'pending' && <div><button className="button button-dark" onClick={() => void respond(item.id, 'accepted')}>Accepter</button> <button className="button button-quiet" onClick={() => void respond(item.id, 'declined')}>Refuser</button></div>}</div>) : <p>Aucune demande pour le moment.</p>}</article>
+      <article className="service-card"><h2>Demandes clients affectées ({clientRequests.length})</h2>{clientRequests.length ? clientRequests.map(item => <div className="dashboard-item" key={item.id}><strong>{item.title}</strong><p>{item.details}</p><small>{item.city}{item.preferred_date ? ` · Souhaitée le ${new Date(`${item.preferred_date}T12:00:00`).toLocaleDateString('fr-FR')}` : ''} · {item.status}</small></div>) : <p>Aucune demande client affectée.</p>}</article>
     </div>
+    <Agenda role="professional" />
   </section>;
 }
 
