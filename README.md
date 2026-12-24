@@ -29,7 +29,7 @@ Ne déployer le frontend qu’après le succès des trois migrations. Conserver 
 ## Fonctionnalités présentes
 
 - Inscription/connexion par courriel et mot de passe via Supabase Auth. Les comptes publics peuvent choisir le rôle `client` ou `professional`; `company` et `admin` restent attribués dans un contexte de confiance.
-- Mot de passe oublié accessible depuis le formulaire de connexion, avec courriel de réinitialisation Supabase et validation du nouveau mot de passe.
+- La route `/connexion` ouvre directement le formulaire de connexion; le lien « Mot de passe oublié ? » envoie un courriel de réinitialisation Supabase et permet de valider le nouveau mot de passe.
 - Profil chargé depuis la base; le rôle demandé par le navigateur est limité côté base à Client ou Professionnel.
 - Espace professionnel : création/publication/archivage d’offres, consultation et réponse aux demandes.
 - Espace entreprise : consultation des offres publiées et envoi/suivi de demandes.
