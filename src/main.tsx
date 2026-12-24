@@ -8,7 +8,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <>
       <App />
-      <PasswordRecovery showTrigger={false} />
+      <PasswordRecovery />
     </>
   </StrictMode>,
 );

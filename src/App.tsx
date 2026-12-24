@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { ArrowRight, HeartHandshake, Search, ShieldCheck } from 'lucide-react';
-import { passwordRecoveryOpenEvent } from './PasswordRecovery';
 import { getCurrentProfile, type AppProfile } from './lib/auth';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { AdminDashboard } from './pages/AdminDashboard';
@@ -12,6 +11,18 @@ import { ProfessionalDashboard } from './pages/ProfessionalDashboard';
 
 function isConnectionPath() {
   return window.location.pathname.replace(/\/+$/, '') === '/connexion';
+}
+
+function isPasswordRecoveryPath() {
+  const hashParams = new URLSearchParams(window.location.hash.slice(1));
+  const searchParams = new URLSearchParams(window.location.search);
+  return window.location.pathname.replace(/\/+$/, '') === '/reinitialiser-mot-de-passe'
+    || hashParams.get('type') === 'recovery'
+    || hashParams.has('error_code')
+    || hashParams.has('error')
+    || searchParams.has('code')
+    || searchParams.has('error_code')
+    || searchParams.has('error');
 }
 
 export default function App() {
@@ -103,6 +114,7 @@ export default function App() {
     setProfile(null); setSession(null); setNotice('Vous êtes déconnecté.');
   }
 
+  if (isPasswordRecoveryPath()) return null;
   if (loading) return <main className="app-shell"><p role="status" className="loading-note">Vérification de la session…</p></main>;
 
   if (session) {
@@ -127,6 +139,6 @@ export default function App() {
     <footer className="footer"><span>Services professionnels</span><span>Des services humains, tout près de vous.</span></footer>
     {!isSupabaseConfigured && <div className="setup-note"><b>Connexion Supabase à configurer</b><small>Ajoutez VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY dans l’environnement de déploiement.</small></div>}
     {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Fermer">×</button></div>}
-    {authOpen && <div className="modal-backdrop" onClick={closeLogin}><section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={closeLogin} aria-label="Fermer">×</button><span className="brand-mark"><HeartHandshake/></span><h2 id="auth-title">{signup ? `Créer un compte ${signupRole === 'client' ? 'Client' : 'Professionnel'}` : 'Connexion'}</h2><p>Les autorisations sont vérifiées dans Supabase ; le navigateur ne peut pas attribuer de rôle.</p>{signup && <div className="role-choice" role="group" aria-label="Type de compte"><button type="button" className={signupRole === 'client' ? 'button button-green' : 'button button-outline'} onClick={() => setSignupRole('client')}>Client</button><button type="button" className={signupRole === 'professional' ? 'button button-green' : 'button button-outline'} onClick={() => setSignupRole('professional')}>Professionnel</button></div>}<form onSubmit={submitAuth}><label>Adresse e-mail<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)}/></label><label>Mot de passe<input type="password" autoComplete={signup ? 'new-password' : 'current-password'} minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)}/></label>{!signup && isSupabaseConfigured && <button type="button" className="password-recovery-link" onClick={() => window.dispatchEvent(new Event(passwordRecoveryOpenEvent))}>Mot de passe oublié ?</button>}{error && <p className="form-error" role="alert">{error}</p>}<button className="button button-dark auth-submit" disabled={busy || !isSupabaseConfigured}>{busy ? 'Veuillez patienter…' : signup ? 'Créer mon compte' : 'Se connecter'}</button></form><div className="auth-switch">{signup ? 'Déjà inscrit·e ?' : 'Pas encore de compte ?'} <button onClick={() => { setSignup(!signup); setError(''); }}>{signup ? 'Se connecter' : 'Créer un compte'}</button></div></section></div>}
+    {authOpen && <div className="modal-backdrop" onClick={closeLogin}><section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={closeLogin} aria-label="Fermer">×</button><span className="brand-mark"><HeartHandshake/></span><h2 id="auth-title">{signup ? `Créer un compte ${signupRole === 'client' ? 'Client' : 'Professionnel'}` : 'Connexion'}</h2><p>Les autorisations sont vérifiées dans Supabase ; le navigateur ne peut pas attribuer de rôle.</p>{signup && <div className="role-choice" role="group" aria-label="Type de compte"><button type="button" className={signupRole === 'client' ? 'button button-green' : 'button button-outline'} onClick={() => setSignupRole('client')}>Client</button><button type="button" className={signupRole === 'professional' ? 'button button-green' : 'button button-outline'} onClick={() => setSignupRole('professional')}>Professionnel</button></div>}<form onSubmit={submitAuth}><label>Adresse e-mail<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)}/></label><label>Mot de passe<input type="password" autoComplete={signup ? 'new-password' : 'current-password'} minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)}/></label>{!signup && isSupabaseConfigured && <a className="password-recovery-link" href="/reinitialiser-mot-de-passe">Mot de passe oublié ?</a>}{error && <p className="form-error" role="alert">{error}</p>}<button className="button button-dark auth-submit" disabled={busy || !isSupabaseConfigured}>{busy ? 'Veuillez patienter…' : signup ? 'Créer mon compte' : 'Se connecter'}</button></form><div className="auth-switch">{signup ? 'Déjà inscrit·e ?' : 'Pas encore de compte ?'} <button onClick={() => { setSignup(!signup); setError(''); }}>{signup ? 'Se connecter' : 'Créer un compte'}</button></div></section></div>}
   </div>;
 }

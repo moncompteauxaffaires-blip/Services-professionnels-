@@ -1,41 +1,130 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { HeartHandshake } from 'lucide-react';
 import { supabase } from './lib/supabase';
 
-export const passwordRecoveryOpenEvent = 'services-professionnels:open-password-recovery';
+const recoveryPath = '/reinitialiser-mot-de-passe';
 
-type PasswordRecoveryProps = { showTrigger?: boolean };
+function isRecoveryPage() {
+  return window.location.pathname.replace(/\/+$/, '') === recoveryPath;
+}
 
-export function PasswordRecovery({ showTrigger = true }: PasswordRecoveryProps) {
-  const [hasSession, setHasSession] = useState(false);
-  const [recovery, setRecovery] = useState(() => window.location.hash.includes('type=recovery'));
-  const [open, setOpen] = useState(false);
+function hasRecoveryHash() {
+  return new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery';
+}
+
+function hasRecoveryCode() {
+  return new URLSearchParams(window.location.search).has('code');
+}
+
+function hasRecoveryError() {
+  const hashParams = new URLSearchParams(window.location.hash.slice(1));
+  const searchParams = new URLSearchParams(window.location.search);
+  return hashParams.has('error_code') || hashParams.has('error')
+    || searchParams.has('error_code') || searchParams.has('error');
+}
+
+function translateAuthError(message: string) {
+  const normalized = message.toLowerCase();
+  if (normalized.includes('expired') || normalized.includes('invalid') || normalized.includes('otp')) {
+    return 'Ce lien de réinitialisation est invalide ou expiré. Demandez un nouveau lien.';
+  }
+  if (normalized.includes('password') && (normalized.includes('weak') || normalized.includes('short') || normalized.includes('characters'))) {
+    return 'Le nouveau mot de passe ne respecte pas les exigences de sécurité.';
+  }
+  if (normalized.includes('rate limit') || normalized.includes('too many')) {
+    return 'Trop de tentatives ont été effectuées. Veuillez patienter avant de réessayer.';
+  }
+  if (normalized.includes('fetch') || normalized.includes('network')) {
+    return 'Le service est momentanément inaccessible. Vérifiez votre connexion puis réessayez.';
+  }
+  return 'Une erreur est survenue. Veuillez réessayer.';
+}
+
+export function PasswordRecovery() {
+  const [isPage, setIsPage] = useState(() => isRecoveryPage() || hasRecoveryHash() || hasRecoveryCode() || hasRecoveryError());
+  const [recovery, setRecovery] = useState(() => hasRecoveryHash() || hasRecoveryCode());
+  const [checkingSession, setCheckingSession] = useState(() => hasRecoveryHash() || hasRecoveryCode());
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [passwordUpdated, setPasswordUpdated] = useState(false);
 
   useEffect(() => {
-    if (!supabase) return;
-    void supabase.auth.getSession().then(({ data }) => setHasSession(Boolean(data.session)));
+    let active = true;
+    const recoveryInUrl = hasRecoveryHash() || hasRecoveryCode();
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const searchParams = new URLSearchParams(window.location.search);
+    const urlError = hashParams.get('error_description') ?? hashParams.get('error_code') ?? hashParams.get('error')
+      ?? searchParams.get('error_description') ?? searchParams.get('error_code') ?? searchParams.get('error');
+
+    if (recoveryInUrl && !isRecoveryPage()) {
+      window.history.replaceState({}, document.title, `${recoveryPath}${window.location.search}${window.location.hash}`);
+      setIsPage(true);
+    }
+
+    if (urlError) {
+      setIsPage(true);
+      setError(translateAuthError(urlError));
+      window.history.replaceState({}, document.title, recoveryPath);
+      setCheckingSession(false);
+      setRecovery(false);
+    }
+
+    const onPopState = () => setIsPage(isRecoveryPage() || hasRecoveryHash() || hasRecoveryCode() || hasRecoveryError());
+    window.addEventListener('popstate', onPopState);
+
+    if (!supabase) {
+      setCheckingSession(false);
+      return () => {
+        active = false;
+        window.removeEventListener('popstate', onPopState);
+      };
+    }
+
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
-      setHasSession(Boolean(session));
-      if (event === 'PASSWORD_RECOVERY' || window.location.hash.includes('type=recovery')) {
+      if (!active) return;
+      if (event === 'PASSWORD_RECOVERY') {
         setRecovery(true);
-        setOpen(true);
+        setIsPage(true);
+        setCheckingSession(false);
+      }
+      if (recoveryInUrl && session) {
+        setRecovery(true);
+        setCheckingSession(false);
+        window.history.replaceState({}, document.title, recoveryPath);
       }
     });
-    const openRecovery = () => {
-      setOpen(true);
-      setError('');
-      setNotice('');
-    };
-    window.addEventListener(passwordRecoveryOpenEvent, openRecovery);
+
+    void supabase.auth.getSession().then(({ data, error: sessionError }) => {
+      if (!active) return;
+      if (sessionError) {
+        setError(translateAuthError(sessionError.message));
+        setRecovery(false);
+      } else if (recoveryInUrl && data.session) {
+        setRecovery(true);
+        window.history.replaceState({}, document.title, recoveryPath);
+      } else if (recoveryInUrl) {
+        setRecovery(false);
+        setError('Ce lien de réinitialisation est invalide ou expiré. Demandez un nouveau lien.');
+        window.history.replaceState({}, document.title, recoveryPath);
+      }
+      setCheckingSession(false);
+    }).catch(() => {
+      if (!active) return;
+      setCheckingSession(false);
+      setRecovery(false);
+      setError('Impossible de vérifier ce lien. Demandez-en un nouveau puis réessayez.');
+      if (recoveryInUrl) window.history.replaceState({}, document.title, recoveryPath);
+    });
+
     return () => {
+      active = false;
       listener.subscription.unsubscribe();
-      window.removeEventListener(passwordRecoveryOpenEvent, openRecovery);
+      window.removeEventListener('popstate', onPopState);
     };
   }, []);
 
@@ -44,37 +133,41 @@ export function PasswordRecovery({ showTrigger = true }: PasswordRecoveryProps) 
     setError('');
     setNotice('');
     if (!supabase) {
-      setError('La connexion au service est indisponible. Réessayez plus tard.');
+      setError('Le service de récupération est indisponible. Réessayez plus tard.');
       return;
+    }
+
+    if (recovery) {
+      if (password.length < 8) {
+        setError('Choisissez un mot de passe d’au moins 8 caractères.');
+        return;
+      }
+      if (password !== confirmation) {
+        setError('Les deux mots de passe ne correspondent pas.');
+        return;
+      }
     }
 
     setBusy(true);
     try {
-      if (recovery || hasSession) {
-        if (password.length < 8) {
-          setError('Choisissez un mot de passe d’au moins 8 caractères.');
-          return;
-        }
-        if (password !== confirmation) {
-          setError('Les deux mots de passe ne correspondent pas.');
-          return;
-        }
+      if (recovery) {
         const { error: updateError } = await supabase.auth.updateUser({ password });
         if (updateError) {
-          setError(updateError.message);
+          setError(translateAuthError(updateError.message));
           return;
         }
         setPassword('');
         setConfirmation('');
         setRecovery(false);
-        setNotice('Votre mot de passe a été modifié.');
-        window.history.replaceState({}, document.title, `${window.location.pathname}${window.location.search}`);
+        setPasswordUpdated(true);
+        setNotice('Votre mot de passe a été modifié. Vous pouvez maintenant vous connecter.');
+        window.history.replaceState({}, document.title, recoveryPath);
       } else {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: window.location.origin,
+          redirectTo: `${window.location.origin}${recoveryPath}`,
         });
         if (resetError) {
-          setError(resetError.message);
+          setError(translateAuthError(resetError.message));
           return;
         }
         setNotice('Si un compte correspond à cette adresse, un courriel de réinitialisation a été envoyé.');
@@ -86,56 +179,26 @@ export function PasswordRecovery({ showTrigger = true }: PasswordRecoveryProps) 
     }
   }
 
-  if (!supabase) return null;
+  if (!isPage) return null;
 
-  const isChanging = recovery || hasSession;
-  const buttonStyle = {
-    position: 'fixed' as const,
-    right: 18,
-    bottom: 18,
-    zIndex: 1000,
-    border: '1px solid #d5ded5',
-    borderRadius: 999,
-    padding: '10px 16px',
-    background: '#fff',
-    color: '#244c37',
-    font: '600 14px system-ui, sans-serif',
-    cursor: 'pointer',
-    boxShadow: '0 4px 18px rgba(0,0,0,.12)',
-  };
-  const inputStyle = {
-    boxSizing: 'border-box' as const,
-    width: '100%',
-    marginTop: 6,
-    padding: '11px 12px',
-    border: '1px solid #cbd5ce',
-    borderRadius: 8,
-    font: '16px system-ui, sans-serif',
-  };
-
-  return <>
-    {!open && showTrigger && <button type="button" style={buttonStyle} onClick={() => { setOpen(true); setError(''); setNotice(''); }}>
-      {hasSession ? 'Changer mon mot de passe' : 'Mot de passe oublié ?'}
-    </button>}
-    {open && <div role="presentation" onClick={() => { if (!recovery) setOpen(false); }} style={{ position: 'fixed', inset: 0, zIndex: 1001, display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(20,30,24,.55)' }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="password-title" onClick={(event) => event.stopPropagation()} style={{ boxSizing: 'border-box', width: 'min(100%, 430px)', padding: 24, borderRadius: 14, background: '#fff', color: '#202b24', fontFamily: 'system-ui, sans-serif', boxShadow: '0 16px 50px rgba(0,0,0,.2)' }}>
-        <h2 id="password-title" style={{ margin: '0 0 8px', fontSize: 22 }}>{isChanging ? 'Choisir un nouveau mot de passe' : 'Réinitialiser le mot de passe'}</h2>
-        <p style={{ margin: '0 0 18px', color: '#5c665f', lineHeight: 1.5 }}>{isChanging ? 'Entrez votre nouveau mot de passe et confirmez-le.' : 'Nous vous enverrons un lien sécurisé par courriel.'}</p>
-        <form onSubmit={submit}>
-          {!isChanging ? <label style={{ display: 'block', marginBottom: 14, fontSize: 14 }}>Adresse courriel<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} style={inputStyle} /></label> : <>
-            <label style={{ display: 'block', marginBottom: 14, fontSize: 14 }}>Nouveau mot de passe<input required type="password" autoComplete="new-password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} style={inputStyle} /></label>
-            <label style={{ display: 'block', marginBottom: 14, fontSize: 14 }}>Confirmer le mot de passe<input required type="password" autoComplete="new-password" minLength={8} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} style={inputStyle} /></label>
-          </>}
-          {error && <p role="alert" style={{ color: '#a32222', fontSize: 14 }}>{error}</p>}
-          {notice && <p role="status" style={{ color: '#245b39', fontSize: 14 }}>{notice}</p>}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
-            {!recovery && <button type="button" onClick={() => setOpen(false)} style={{ padding: '10px 14px', border: '1px solid #cbd5ce', borderRadius: 8, background: '#fff', cursor: 'pointer' }}>Fermer</button>}
-            <button type="submit" disabled={busy} style={{ padding: '10px 14px', border: 0, borderRadius: 8, background: '#245b39', color: '#fff', fontWeight: 600, cursor: busy ? 'wait' : 'pointer' }}>
-              {busy ? 'Veuillez patienter…' : isChanging ? 'Enregistrer le mot de passe' : 'Envoyer le lien'}
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>}
-  </>;
+  return <main className="app-shell password-recovery-page">
+    <header className="topbar"><a className="brand" href="/"><span className="brand-mark"><HeartHandshake /></span>Services professionnels</a></header>
+    <section className="password-recovery-card" aria-labelledby="password-title">
+      <span className="eyebrow">ACCÈS À VOTRE COMPTE</span>
+      <h1 id="password-title">{passwordUpdated ? 'Mot de passe réinitialisé' : recovery ? 'Choisir un nouveau mot de passe' : 'Réinitialiser mon mot de passe'}</h1>
+      <p>{passwordUpdated ? 'Votre compte est prêt. Connectez-vous avec votre nouveau mot de passe.' : recovery ? 'Saisissez et confirmez votre nouveau mot de passe.' : 'Nous vous enverrons un lien sécurisé par courriel pour réinitialiser votre mot de passe.'}</p>
+      {!supabase ? <p className="form-error" role="alert">La connexion au service est indisponible. Veuillez réessayer plus tard.</p> : checkingSession ? <p role="status">Vérification du lien sécurisé…</p> : !passwordUpdated && <form onSubmit={submit}>
+        {recovery ? <>
+          <label>Nouveau mot de passe<input required type="password" autoComplete="new-password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+          <label>Confirmer le nouveau mot de passe<input required type="password" autoComplete="new-password" minLength={8} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></label>
+        </> : <label>Adresse e-mail<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {notice && <p className="form-notice" role="status">{notice}</p>}
+        <button className="button button-dark auth-submit" type="submit" disabled={busy}>{busy ? 'Veuillez patienter…' : recovery ? 'Enregistrer mon nouveau mot de passe' : 'Envoyer le lien de réinitialisation'}</button>
+      </form>}
+      {error && checkingSession && <p className="form-error" role="alert">{error}</p>}
+      {notice && passwordUpdated && <p className="form-notice" role="status">{notice}</p>}
+      <a className="button button-outline password-recovery-back" href="/connexion">Retour à la connexion</a>
+    </section>
+  </main>;
 }

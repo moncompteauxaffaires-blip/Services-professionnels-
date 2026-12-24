@@ -29,7 +29,7 @@ Ne déployer le frontend qu’après le succès des trois migrations. Conserver 
 ## Fonctionnalités présentes
 
 - Inscription/connexion par courriel et mot de passe via Supabase Auth. Les comptes publics peuvent choisir le rôle `client` ou `professional`; `company` et `admin` restent attribués dans un contexte de confiance.
-- La route `/connexion` ouvre directement le formulaire de connexion; le lien « Mot de passe oublié ? » envoie un courriel de réinitialisation Supabase et permet de valider le nouveau mot de passe.
+- La route `/connexion` ouvre directement le formulaire de connexion; « Mot de passe oublié ? » mène à `/reinitialiser-mot-de-passe`, envoie un lien Supabase Auth puis permet de valider le nouveau mot de passe. Le flux s’applique aux comptes existants, quel que soit leur rôle.
 - Profil chargé depuis la base; le rôle demandé par le navigateur est limité côté base à Client ou Professionnel.
 - Espace professionnel : création/publication/archivage d’offres, consultation et réponse aux demandes.
 - Espace entreprise : consultation des offres publiées et envoi/suivi de demandes.
@@ -49,6 +49,6 @@ Le taux de commission n’est pas prérempli. L’administrateur le définit dan
 4. Ajouter des disponibilités professionnelles, planifier une intervention et vérifier les refus de chevauchement/créneau invalide.
 5. Configurer le taux de commission, marquer une intervention réalisée avec son montant réel et vérifier les totaux.
 6. Promouvoir un compte de test en `company` depuis Supabase SQL Editor, puis vérifier que le flux Entreprise existant fonctionne toujours.
-7. Tester les restrictions RLS avec plusieurs comptes, tester sur mobile et configurer les URL de redirection Auth du domaine de production.
+7. Dans Supabase **Authentication → URL Configuration**, autoriser l’URL exacte `https://services-professionnelsaparticuliers.bolt.host/reinitialiser-mot-de-passe` (ainsi que l’URL locale de développement si nécessaire). Tester la demande, le lien reçu, l’enregistrement du nouveau mot de passe et le retour à la connexion avec des comptes existants des rôles concernés; tester les restrictions RLS et l’affichage mobile.
 
 Le dépôt ne contenait pas le code source du site Bolt original : le site en ligne doit être redéployé depuis le dépôt pour refléter ces modifications.
